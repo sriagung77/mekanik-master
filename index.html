@@ -1,0 +1,655 @@
+import React, { useState, useEffect, useRef } from 'react';
+import { Trophy, Clock, Heart, AlertTriangle, CheckCircle, Wrench, RotateCcw, Award, User, XCircle, Zap, Volume2, Building2, GraduationCap, Users } from 'lucide-react';
+
+// --- DATABASE SOAL (Materi Kelas 12 TSM) ---
+const questionsData = [
+  {
+    id: 1,
+    category: "Sistem Kemudi",
+    question: "Seorang pelanggan mengeluhkan setang kemudi terasa berat saat dibelokkan. Manakah penyebab yang paling mungkin?",
+    options: [
+      "Tekanan ban terlalu tinggi",
+      "Mur pengikat poros kemudi (Stem Nut) terlalu kencang",
+      "Volume oli shockbreaker depan kurang",
+      "Seal shockbreaker bocor"
+    ],
+    correct: 1,
+    explanation: "Mur komstir yang terlalu kencang akan menekan bearing (pelor) terlalu kuat, menyebabkan gesekan tinggi dan kemudi terasa berat."
+  },
+  {
+    id: 2,
+    category: "Sistem Suspensi",
+    question: "Pada pemeriksaan shock absorber depan, ditemukan adanya rembesan oli pada pipa as. Komponen apa yang pasti mengalami kerusakan?",
+    options: [
+      "Pegas garpu (Fork Spring)",
+      "Piston ring",
+      "Oil Seal",
+      "Dust Seal"
+    ],
+    correct: 2,
+    explanation: "Oil seal berfungsi menahan oli agar tidak keluar. Jika ada rembesan, oil seal sudah getas atau robek."
+  },
+  {
+    id: 3,
+    category: "Sistem Kemudi",
+    question: "Apa akibatnya jika Cone Race (dudukan peluru) pada sistem kemudi mengalami keausan atau cacat?",
+    options: [
+      "Kemudi terasa menarik ke satu sisi",
+      "Terasa 'grog' atau tersendat saat stang dibelokkan",
+      "Motor tidak bisa direm",
+      "Suspensi menjadi terlalu keras"
+    ],
+    correct: 1,
+    explanation: "Cacat pada cone race menyebabkan pergerakan peluru tidak mulus, sehingga stang terasa tersendat atau 'grog' di titik tertentu."
+  },
+  {
+    id: 4,
+    category: "Sistem Suspensi",
+    question: "Suspensi depan terasa terlalu empuk dan sering mentok (bottoming) saat melewati polisi tidur. Apa langkah perbaikan yang tepat?",
+    options: [
+      "Mengurangi volume oli shock",
+      "Mengganti oli dengan viskositas lebih encer",
+      "Menambah volume oli sesuai standar atau ganti pegas yang lemah",
+      "Mengendurkan baut suling"
+    ],
+    correct: 2,
+    explanation: "Bottoming terjadi karena gaya redam kurang. Menambah volume oli (sesuai batas) atau mengganti per yang sudah lemah adalah solusinya."
+  },
+  {
+    id: 5,
+    category: "Diagnosis",
+    question: "Alat ukur apa yang digunakan untuk memeriksa keolengan pipa shock breaker depan (Inner Tube)?",
+    options: [
+      "Micrometer & Cylinder Gauge",
+      "Dial Indicator & V-Block",
+      "Vernier Caliper",
+      "Feeler Gauge"
+    ],
+    correct: 1,
+    explanation: "V-Block digunakan sebagai dudukan, dan Dial Indicator digunakan untuk mengukur run-out (keolengan) saat pipa diputar."
+  },
+  {
+    id: 6,
+    category: "Sistem Kemudi",
+    question: "Saat melakukan penyetelan kekencangan komstir, urutan pengencangan mur yang benar pada tipe Honda Cub/Matic umumnya adalah?",
+    options: [
+      "Mur Top -> Mur Pengunci -> Ring Washer",
+      "Mur Penyetel (Bawah) -> Ring Washer -> Mur Pengunci (Atas)",
+      "Langsung kencangkan baut setang",
+      "Mur Pengunci dulu baru Mur Penyetel"
+    ],
+    correct: 1,
+    explanation: "Kencangkan mur penyetel sampai pas, pasang ring washer (pengunci putaran), lalu kencangkan mur pengunci (lock nut) bagian atas."
+  },
+  {
+    id: 7,
+    category: "Sistem Suspensi",
+    question: "Apa fungsi dari komponen 'Rebound Spring' di dalam shock breaker depan?",
+    options: [
+      "Menahan kejut saat roda menghantam lubang",
+      "Meredam hentakan saat shock memanjang kembali (extension)",
+      "Menahan oli agar tidak bocor",
+      "Mengatur ketinggian motor"
+    ],
+    correct: 1,
+    explanation: "Rebound spring bekerja saat langkah ekspansi (memanjang) untuk mencegah hentakan keras saat shock kembali ke posisi semula."
+  },
+  {
+    id: 8,
+    category: "Diagnosis",
+    question: "Sepeda motor terasa menarik ke arah kiri saat dikendarai lurus lepas tangan. Kemungkinan penyebab dari sisi sasis/kemudi adalah?",
+    options: [
+      "Segitiga (Steering Stem) bengkok atau kedudukan shock tidak sejajar",
+      "Kampas rem tipis",
+      "Mesin terlalu panas",
+      "Lampu depan putus"
+    ],
+    correct: 0,
+    explanation: "Jika segitiga bengkok atau pemasangan as shock kiri-kanan tidak sejajar tingginya, motor akan cenderung lari ke satu sisi."
+  }
+];
+
+// --- FUNGSI AUDIO (SOUND EFFECT GENERATOR) ---
+// Menggunakan Oscillator Web Audio API agar tidak perlu load file eksternal
+const playSound = (type) => {
+  const AudioContext = window.AudioContext || window.webkitAudioContext;
+  if (!AudioContext) return;
+  
+  const ctx = new AudioContext();
+  const osc = ctx.createOscillator();
+  const gain = ctx.createGain();
+  
+  osc.connect(gain);
+  gain.connect(ctx.destination);
+  
+  if (type === 'correct') {
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(600, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(1200, ctx.currentTime + 0.1);
+    gain.gain.setValueAtTime(0.3, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.5);
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + 0.5);
+  } else if (type === 'wrong') {
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(150, ctx.currentTime);
+    osc.frequency.linearRampToValueAtTime(100, ctx.currentTime + 0.3);
+    gain.gain.setValueAtTime(0.3, ctx.currentTime);
+    gain.gain.linearRampToValueAtTime(0.01, ctx.currentTime + 0.3);
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + 0.3);
+  } else if (type === 'win') {
+    // Simple fanfare
+    const now = ctx.currentTime;
+    [440, 554, 659, 880].forEach((freq, i) => {
+        const osc2 = ctx.createOscillator();
+        const gain2 = ctx.createGain();
+        osc2.connect(gain2);
+        gain2.connect(ctx.destination);
+        osc2.type = 'triangle';
+        osc2.frequency.value = freq;
+        gain2.gain.setValueAtTime(0.2, now + i*0.15);
+        gain2.gain.exponentialRampToValueAtTime(0.01, now + i*0.15 + 0.5);
+        osc2.start(now + i*0.15);
+        osc2.stop(now + i*0.15 + 0.5);
+    });
+  } else if (type === 'click') {
+    osc.type = 'triangle';
+    osc.frequency.setValueAtTime(800, ctx.currentTime);
+    gain.gain.setValueAtTime(0.1, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, ctx.currentTime + 0.1);
+    osc.start(ctx.currentTime);
+    osc.stop(ctx.currentTime + 0.1);
+  }
+};
+
+// --- FUNGSI TEXT TO SPEECH ---
+const speakText = (text) => {
+  if ('speechSynthesis' in window) {
+    window.speechSynthesis.cancel(); // Stop suara sebelumnya
+    const utterance = new SpeechSynthesisUtterance(text);
+    utterance.lang = 'id-ID'; // Bahasa Indonesia
+    utterance.rate = 1; // Kecepatan normal
+    utterance.pitch = 1;
+    window.speechSynthesis.speak(utterance);
+  }
+};
+
+// --- KOMPONEN UTAMA ---
+export default function MechanicMaster() {
+  // State Management
+  const [gameState, setGameState] = useState('start'); 
+  const [playerName, setPlayerName] = useState('');
+  const [className, setClassName] = useState('');
+  const [schoolName, setSchoolName] = useState('');
+  const [teacherName, setTeacherName] = useState('');
+  
+  const [currentQuestionIndex, setCurrentQuestionIndex] = useState(0);
+  const [score, setScore] = useState(0);
+  const [lives, setLives] = useState(3);
+  const [timeLeft, setTimeLeft] = useState(20);
+  const [isAnswered, setIsAnswered] = useState(false);
+  const [selectedOption, setSelectedOption] = useState(null);
+  const [feedbackMessage, setFeedbackMessage] = useState('');
+  const [ttsEnabled, setTtsEnabled] = useState(false);
+
+  // Timer Logic
+  useEffect(() => {
+    let timer;
+    if (gameState === 'playing' && timeLeft > 0 && !isAnswered) {
+      timer = setTimeout(() => setTimeLeft(timeLeft - 1), 1000);
+    } else if (timeLeft === 0 && !isAnswered) {
+      handleTimeOut();
+    }
+    return () => clearTimeout(timer);
+  }, [gameState, timeLeft, isAnswered]);
+
+  // Handle Game Over / Win Logic
+  useEffect(() => {
+    if (gameState === 'playing') {
+      if (lives <= 0) {
+        playSound('wrong');
+        setGameState('result');
+      }
+    }
+  }, [lives, gameState]);
+
+  // Fungsi: Mulai Game
+  const startGame = () => {
+    if (!playerName.trim() || !schoolName.trim() || !className.trim()) {
+      alert("Mohon lengkapi data: Nama, Sekolah, dan Kelas!");
+      return;
+    }
+    playSound('click');
+    setGameState('playing');
+    setScore(0);
+    setLives(3);
+    setCurrentQuestionIndex(0);
+    resetQuestionState();
+  };
+
+  // Fungsi: Reset State per Soal
+  const resetQuestionState = () => {
+    setTimeLeft(30);
+    setIsAnswered(false);
+    setSelectedOption(null);
+    setFeedbackMessage('');
+    
+    // Auto speak if enabled (optional, currently manual button only for better UX)
+    // if(ttsEnabled) speakText(questionsData[currentQuestionIndex].question);
+  };
+
+  // Fungsi: Jika Waktu Habis
+  const handleTimeOut = () => {
+    playSound('wrong');
+    setIsAnswered(true);
+    setLives(prev => prev - 1);
+    setFeedbackMessage('Waktu Habis! Konsentrasi, mekanik!');
+  };
+
+  // Fungsi: Cek Jawaban
+  const handleAnswer = (index) => {
+    if (isAnswered) return;
+
+    setIsAnswered(true);
+    setSelectedOption(index);
+
+    const currentQ = questionsData[currentQuestionIndex];
+    if (index === currentQ.correct) {
+      // Benar
+      playSound('correct');
+      const points = 100 + (timeLeft * 2);
+      setScore(prev => prev + points);
+      setFeedbackMessage('Analisa Tepat! Kerja bagus.');
+      speakText("Jawaban benar. " + currentQ.explanation);
+    } else {
+      // Salah
+      playSound('wrong');
+      setLives(prev => prev - 1);
+      setFeedbackMessage('Analisa Salah. Perhatikan penjelasan.');
+      speakText("Jawaban salah.");
+    }
+  };
+
+  // Fungsi: Lanjut Soal Berikutnya
+  const nextQuestion = () => {
+    playSound('click');
+    window.speechSynthesis.cancel(); // Stop TTS saat pindah soal
+    if (currentQuestionIndex < questionsData.length - 1) {
+      setCurrentQuestionIndex(prev => prev + 1);
+      resetQuestionState();
+    } else {
+      playSound('win');
+      setGameState('result');
+    }
+  };
+
+  const playQuestionAudio = () => {
+    const currentQ = questionsData[currentQuestionIndex];
+    speakText(`${currentQ.question}. Pilihan jawaban: ${currentQ.options.join('. ')}`);
+  };
+
+  // Fungsi: Render Bintang Rating
+  const renderStars = () => {
+    const percentage = (score / (questionsData.length * 160)) * 100;
+    let stars = 0;
+    if (percentage > 80) stars = 3;
+    else if (percentage > 50) stars = 2;
+    else if (percentage > 0) stars = 1;
+
+    return (
+      <div className="flex justify-center gap-2 mb-4">
+        {[1, 2, 3].map(i => (
+          <Trophy 
+            key={i} 
+            size={48} 
+            className={`${i <= stars ? 'text-yellow-400 fill-yellow-400' : 'text-gray-600'} transition-all`} 
+          />
+        ))}
+      </div>
+    );
+  };
+
+  // --- SCREEN: START ---
+  if (gameState === 'start') {
+    return (
+      <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4 font-sans text-slate-100">
+        <div className="bg-slate-800 p-6 md:p-8 rounded-2xl shadow-2xl max-w-md w-full border border-slate-700 text-center">
+          <div className="flex justify-center mb-4">
+            <div className="bg-blue-600 p-3 md:p-4 rounded-full shadow-lg shadow-blue-500/50">
+              <Wrench size={40} className="text-white" />
+            </div>
+          </div>
+          <h1 className="text-2xl md:text-3xl font-bold mb-2 text-blue-400">MECHANIC MASTER</h1>
+          <p className="text-slate-400 mb-6 text-sm">Uji Kompetensi: Suspensi & Kemudi</p>
+          
+          <div className="space-y-3">
+            <div className="text-left">
+              <label className="block text-xs text-slate-400 mb-1 ml-1">Nama Sekolah</label>
+              <div className="relative">
+                <Building2 className="absolute left-3 top-3 text-slate-500" size={18} />
+                <input
+                  type="text"
+                  placeholder="SMK..."
+                  value={schoolName}
+                  onChange={(e) => setSchoolName(e.target.value)}
+                  className="w-full pl-10 pr-4 py-2 bg-slate-900 border border-slate-700 rounded-lg focus:outline-none focus:border-blue-500 text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="flex gap-2">
+              <div className="text-left w-1/2">
+                 <label className="block text-xs text-slate-400 mb-1 ml-1">Kelas</label>
+                 <div className="relative">
+                  <GraduationCap className="absolute left-3 top-3 text-slate-500" size={18} />
+                  <input
+                    type="text"
+                    placeholder="XII TSM 1"
+                    value={className}
+                    onChange={(e) => setClassName(e.target.value)}
+                    className="w-full pl-10 pr-4 py-2 bg-slate-900 border border-slate-700 rounded-lg focus:outline-none focus:border-blue-500 text-sm"
+                  />
+                </div>
+              </div>
+              <div className="text-left w-1/2">
+                <label className="block text-xs text-slate-400 mb-1 ml-1">Nama Guru</label>
+                <div className="relative">
+                  <Users className="absolute left-3 top-3 text-slate-500" size={18} />
+                  <input
+                    type="text"
+                    placeholder="Bpk/Ibu..."
+                    value={teacherName}
+                    onChange={(e) => setTeacherName(e.target.value)}
+                    className="w-full pl-10 pr-4 py-2 bg-slate-900 border border-slate-700 rounded-lg focus:outline-none focus:border-blue-500 text-sm"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="text-left">
+              <label className="block text-xs text-slate-400 mb-1 ml-1">Nama Siswa</label>
+              <div className="relative">
+                <User className="absolute left-3 top-3 text-slate-500" size={18} />
+                <input
+                  type="text"
+                  placeholder="Nama Lengkap..."
+                  value={playerName}
+                  onChange={(e) => setPlayerName(e.target.value)}
+                  className="w-full pl-10 pr-4 py-2 bg-slate-900 border border-slate-700 rounded-lg focus:outline-none focus:border-blue-500 text-sm"
+                />
+              </div>
+            </div>
+            
+            <button 
+              onClick={startGame}
+              className="w-full mt-4 bg-gradient-to-r from-blue-600 to-blue-500 hover:from-blue-500 hover:to-blue-400 text-white font-bold py-3 rounded-xl shadow-lg transform transition active:scale-95 flex items-center justify-center gap-2"
+            >
+              <Zap size={20} />
+              MULAI UJIAN
+            </button>
+            
+            <div className="mt-4 flex justify-between text-xs text-slate-500">
+              <span className="flex items-center gap-1"><Clock size={12}/> 30 Detik/Soal</span>
+              <span className="flex items-center gap-1"><Heart size={12}/> 3 Nyawa</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // --- SCREEN: PLAYING ---
+  if (gameState === 'playing') {
+    const currentQ = questionsData[currentQuestionIndex];
+    
+    return (
+      <div className="min-h-screen bg-slate-900 flex flex-col items-center p-4 text-slate-100">
+        {/* Header Stats */}
+        <div className="w-full max-w-3xl bg-slate-800 rounded-xl p-4 mb-6 flex justify-between items-center shadow-md border border-slate-700">
+          <div className="flex items-center gap-2">
+            <div className="bg-slate-700 p-2 rounded-lg">
+              <span className="font-bold text-blue-400">Soal {currentQuestionIndex + 1}/{questionsData.length}</span>
+            </div>
+          </div>
+          
+          <div className="flex items-center gap-4">
+            <div className={`flex items-center gap-2 px-3 py-1 rounded-full ${timeLeft < 10 ? 'bg-red-900/50 text-red-400 animate-pulse' : 'bg-slate-700'}`}>
+              <Clock size={18} />
+              <span className="font-mono font-bold">{timeLeft}s</span>
+            </div>
+            <div className="flex items-center gap-1 text-red-500">
+              {[...Array(3)].map((_, i) => (
+                <Heart key={i} size={24} className={i < lives ? "fill-current" : "text-slate-700"} />
+              ))}
+            </div>
+            <div className="bg-yellow-900/30 text-yellow-400 px-3 py-1 rounded-full font-bold border border-yellow-700/50">
+              {score} Pts
+            </div>
+          </div>
+        </div>
+
+        {/* Question Card */}
+        <div className="w-full max-w-3xl bg-slate-800 rounded-2xl p-6 md:p-8 shadow-2xl border border-slate-700 mb-6 flex-grow flex flex-col justify-center relative">
+          <div className="flex justify-between items-start mb-4">
+            <span className="text-xs font-bold tracking-wider text-blue-400 bg-blue-900/30 px-2 py-1 rounded uppercase">
+              {currentQ.category}
+            </span>
+            <button 
+              onClick={playQuestionAudio}
+              className="p-2 bg-slate-700 hover:bg-slate-600 rounded-full text-blue-300 transition-colors"
+              title="Bacakan Soal"
+            >
+              <Volume2 size={20} />
+            </button>
+          </div>
+          
+          <h2 className="text-xl md:text-2xl font-semibold leading-relaxed mb-8">
+            {currentQ.question}
+          </h2>
+
+          <div className="grid grid-cols-1 gap-4">
+            {currentQ.options.map((option, index) => {
+              let btnClass = "bg-slate-700 hover:bg-slate-600 border-slate-600";
+              
+              if (isAnswered) {
+                if (index === currentQ.correct) {
+                  btnClass = "bg-green-600 border-green-500 text-white"; // Correct
+                } else if (index === selectedOption) {
+                  btnClass = "bg-red-600 border-red-500 text-white"; // Wrong Selected
+                } else {
+                  btnClass = "bg-slate-800 text-slate-500 opacity-50"; // Others
+                }
+              }
+
+              return (
+                <button
+                  key={index}
+                  onClick={() => handleAnswer(index)}
+                  disabled={isAnswered}
+                  className={`w-full text-left p-4 md:p-5 rounded-xl border-2 transition-all duration-200 font-medium text-lg flex items-center justify-between ${btnClass} ${!isAnswered && 'hover:-translate-y-1 hover:shadow-lg'}`}
+                >
+                  <span>{option}</span>
+                  {isAnswered && index === currentQ.correct && <CheckCircle size={24} />}
+                  {isAnswered && index === selectedOption && index !== currentQ.correct && <XCircle size={24} />}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Feedback / Next Button Area */}
+        {isAnswered && (
+          <div className="w-full max-w-3xl animate-in slide-in-from-bottom-10 fade-in duration-300">
+            <div className={`p-4 rounded-xl mb-4 border ${selectedOption === currentQ.correct ? 'bg-green-900/30 border-green-800 text-green-200' : 'bg-red-900/30 border-red-800 text-red-200'}`}>
+              <div className="font-bold mb-1 flex items-center gap-2">
+                {selectedOption === currentQ.correct ? <CheckCircle size={20}/> : <AlertTriangle size={20}/>}
+                {feedbackMessage}
+              </div>
+              <p className="text-sm opacity-90">{currentQ.explanation}</p>
+            </div>
+            
+            <button 
+              onClick={nextQuestion}
+              className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-4 rounded-xl shadow-lg flex items-center justify-center gap-2 transition-colors"
+            >
+              LANJUT KE SOAL BERIKUTNYA
+            </button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // --- SCREEN: RESULT / GAME OVER ---
+  if (gameState === 'result') {
+    const isWin = lives > 0;
+    const isPerfect = score > 1000;
+    const competencyStatus = score >= 600 ? "KOMPETEN" : "BELUM KOMPETEN";
+
+    return (
+      <div className="min-h-screen bg-slate-900 flex items-center justify-center p-4 text-slate-100">
+        <div className="w-full max-w-lg bg-slate-800 rounded-3xl p-8 shadow-2xl border border-slate-700 text-center relative overflow-hidden">
+          {isWin && <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-blue-500 via-green-500 to-purple-500"></div>}
+
+          <div className="mb-6 flex justify-center">
+            {isWin ? (
+              <div className="relative">
+                <Trophy size={80} className="text-yellow-400 drop-shadow-lg" />
+                <Award size={30} className="text-blue-400 absolute -bottom-2 -right-2 bg-slate-800 rounded-full p-1" />
+              </div>
+            ) : (
+              <XCircle size={80} className="text-red-500" />
+            )}
+          </div>
+
+          <h1 className="text-3xl font-bold mb-2">
+            {isWin ? "UJIAN SELESAI!" : "PERCOBAAN GAGAL"}
+          </h1>
+          <p className="text-slate-400 mb-6">
+            {isWin ? `Selamat, ${playerName}! Berikut hasil analisamu.` : "Jangan menyerah, pelajari lagi materi suspensi."}
+          </p>
+
+          <div className="bg-slate-900 rounded-xl p-6 mb-8 border border-slate-700">
+            <div className="text-sm text-slate-500 uppercase tracking-widest mb-2">Skor Akhir</div>
+            <div className="text-5xl font-black text-white mb-2">{score}</div>
+            {renderStars()}
+            <div className={`inline-block px-4 py-1 rounded-full text-sm font-bold ${isWin && score >= 600 ? 'bg-green-900 text-green-400' : 'bg-red-900 text-red-400'}`}>
+              STATUS: {competencyStatus}
+            </div>
+          </div>
+
+          <div className="space-y-3">
+            {isWin && score >= 600 && (
+              <button 
+                onClick={() => {
+                  playSound('click');
+                  setGameState('certificate');
+                }}
+                className="w-full bg-green-600 hover:bg-green-500 text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2 transition-transform active:scale-95"
+              >
+                <Award size={20} />
+                AMBIL SERTIFIKAT
+              </button>
+            )}
+
+            <button 
+              onClick={() => {
+                playSound('click');
+                setGameState('start');
+                setPlayerName('');
+                setScore(0);
+              }}
+              className="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold py-3 rounded-xl flex items-center justify-center gap-2 transition-colors"
+            >
+              <RotateCcw size={20} />
+              MAIN LAGI
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // --- SCREEN: CERTIFICATE ---
+  if (gameState === 'certificate') {
+    return (
+      <div className="min-h-screen bg-slate-900 flex flex-col items-center justify-center p-4 text-slate-900">
+        <div id="certificate-area" className="bg-white p-2 md:p-4 rounded shadow-2xl max-w-5xl w-full relative overflow-hidden">
+          <div className="border-8 border-double border-slate-800 h-full p-8 md:p-12 text-center relative">
+            
+            <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 opacity-5 pointer-events-none">
+              <Wrench size={400} />
+            </div>
+
+            <div className="mb-6 flex justify-between items-start border-b-2 border-slate-100 pb-4">
+               <div className="text-left">
+                  <h3 className="font-bold text-slate-700 text-lg uppercase">{schoolName}</h3>
+                  <p className="text-slate-500 text-sm">Teknik Sepeda Motor</p>
+               </div>
+               <div className="text-right">
+                  <div className="bg-blue-900 text-white px-3 py-1 text-xs font-mono rounded">
+                    NO: {Math.random().toString(36).substr(2, 9).toUpperCase()}
+                  </div>
+               </div>
+            </div>
+
+            <div className="mb-8 mt-4">
+              <h1 className="text-4xl md:text-5xl font-serif font-bold text-slate-800 mb-2">SERTIFIKAT KOMPETENSI</h1>
+              <div className="h-1 w-32 bg-yellow-500 mx-auto"></div>
+            </div>
+
+            <p className="text-lg text-slate-600 italic mb-2">Diberikan kepada:</p>
+            <h2 className="text-3xl md:text-4xl font-bold text-blue-900 mb-2 uppercase">
+              {playerName}
+            </h2>
+            <p className="text-slate-500 font-semibold mb-6">Kelas: {className}</p>
+
+            <p className="text-slate-700 max-w-2xl mx-auto leading-relaxed mb-8">
+              Telah berhasil menyelesaikan simulasi diagnosis dan perbaikan pada materi <br/>
+              <strong>Perbaikan Sistem Suspensi & Kemudi Sepeda Motor</strong> <br/>
+              dengan predikat <strong>KOMPETEN</strong> (Skor: {score}).
+            </p>
+
+            <div className="flex justify-between items-end mt-12 px-8 md:px-16">
+              <div className="text-center">
+                <div className="w-24 h-24 bg-yellow-100 rounded-full flex items-center justify-center mx-auto mb-2 border-4 border-yellow-400">
+                   <Award size={48} className="text-yellow-600"/>
+                </div>
+                <p className="font-bold text-yellow-700 text-sm">OFFICIAL BADGE</p>
+              </div>
+
+              <div className="text-center">
+                <p className="text-sm text-slate-500 mb-8">
+                  {new Date().toLocaleDateString('id-ID', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' })}
+                </p>
+                <div className="font-bold text-slate-800 border-t border-slate-800 pt-2 px-8 min-w-[200px]">
+                  {teacherName || "Instruktur Penguji"}
+                </div>
+                <p className="text-xs text-slate-400 mt-1">Guru Mata Pelajaran</p>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <button 
+          onClick={() => window.print()}
+          className="mt-6 bg-blue-600 text-white px-6 py-3 rounded-full shadow-lg hover:bg-blue-500 flex items-center gap-2 print:hidden"
+        >
+          <CheckCircle size={20} />
+          Cetak / Simpan PDF
+        </button>
+        
+        <button 
+          onClick={() => setGameState('start')}
+          className="mt-4 text-slate-400 hover:text-white underline print:hidden"
+        >
+          Kembali ke Menu Utama
+        </button>
+      </div>
+    );
+  }
+
+  return null;
+}
